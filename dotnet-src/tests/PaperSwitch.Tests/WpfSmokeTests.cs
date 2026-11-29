@@ -533,5 +533,51 @@ namespace PaperSwitch.Tests
             Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "收合工具盒與列數計算驗證逾時。");
             if (failure != null) throw failure;
         }
+
+        [Fact]
+        public void MainWindow_CompressPdfOptions_ToggleAndRenderCleanlyOnSta()
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                MainWindow? window = null;
+                try
+                {
+                    EnsureApplication();
+                    window = new MainWindow();
+                    var vm = (PaperSwitch.ViewModels.MainViewModel)window.DataContext;
+                    vm.Pages.Add(new PaperSwitch.Models.PaperItem
+                    {
+                        SourceFileName = "掃描壓縮測試.pdf",
+                        DisplayPageNumber = 1,
+                        TotalPagesInSource = 1,
+                        IsLoadingThumbnail = false
+                    });
+
+                    var compressPanel = (FrameworkElement)window.FindName("CompressPdfOptionsPanel");
+                    var hintText = (System.Windows.Controls.TextBlock)window.FindName("CompressionLevelHintText");
+                    Assert.Equal(Visibility.Collapsed, compressPanel.Visibility);
+
+                    vm.Options.CompressPdf = true;
+                    vm.Options.CompressionLevel = PaperSwitch.Models.PdfCompressionLevel.Medium;
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+                    string outDir = Environment.GetEnvironmentVariable("PAPERSWITCH_SNAPSHOT_DIR")
+                        ?? Path.Combine(Path.GetTempPath(), "PaperSwitch-ui-snapshots");
+                    Directory.CreateDirectory(outDir);
+                    RenderWindowToPng(window, Path.Combine(outDir, "compress_options_open.png"), 1280, 800);
+
+                    Assert.Equal(Visibility.Visible, compressPanel.Visibility);
+                    Assert.Contains("閱讀列印清晰", hintText.Text);
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { window?.Close(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "PDF 壓縮選項渲染驗證逾時。");
+            if (failure != null) throw failure;
+        }
     }
 }

@@ -7,6 +7,9 @@ public enum ExportKind { AllPdf, SelectedPdf, SplitPdf, Images }
 public sealed record ExportResult(int Requested, IReadOnlyList<string> Files, IReadOnlyList<string> Errors, bool Cancelled)
 {
     public int CompletedPages { get; init; }
+    public long OriginalTotalBytes { get; init; }
+    public long FinalTotalBytes { get; init; }
+    public string? CompressionSummary { get; init; }
     public string Summary => $"要求 {Requested} 頁；完成 {CompletedPages} 頁／{Files.Count} 個檔案；未輸出 {Requested - CompletedPages} 頁；錯誤 {Errors.Count} 項" + (Cancelled ? "；已停止後續工作" : "");
 }
 
@@ -24,7 +27,8 @@ public sealed class ExportCoordinator
     {
         OutputDirectory = o.OutputDirectory, CustomFileName = o.CustomFileName,
         IncludeFileNameDescription = o.IncludeFileNameDescription, AddPageNumbers = o.AddPageNumbers,
-        PageNumberPosition = o.PageNumberPosition, PageNumberFontSize = o.PageNumberFontSize
+        PageNumberPosition = o.PageNumberPosition, PageNumberFontSize = o.PageNumberFontSize,
+        CompressPdf = o.CompressPdf, CompressionLevel = o.CompressionLevel
     };
 
     public async Task<ExportResult> ExportAsync(ExportKind kind, IReadOnlyList<PaperItem> pages,
@@ -32,6 +36,8 @@ public sealed class ExportCoordinator
     {
         var files = new List<string>();
         var errors = new List<string>();
+        long originalTotalBytes = 0;
+        long finalTotalBytes = 0;
         try
         {
             token.ThrowIfCancellationRequested();
@@ -72,12 +78,35 @@ public sealed class ExportCoordinator
                     else if (!token.IsCancellationRequested) errors.Add(errorMessage ?? "PDF 未完成；請檢查來源與輸出資料夾是否可讀寫。");
                 }
             });
+
+            if (options.CompressPdf && errors.Count == 0 && files.Count > 0 && !token.IsCancellationRequested)
+            {
+                for (int i = 0; i < files.Count; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    string filePath = files[i];
+                    progress?.Report((i + 1, files.Count, $"壓縮容量：{Path.GetFileName(filePath)}"));
+                    var outcome = await Task.Run(
+                        () => PdfCompressionService.Instance.CompressFileInPlaceAsync(filePath, options.CompressionLevel, token),
+                        token);
+                    originalTotalBytes += outcome.OriginalBytes;
+                    finalTotalBytes += outcome.FinalBytes;
+                }
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { errors.Add(ex.Message); }
+
+        string? compressionSummary = options.CompressPdf && originalTotalBytes > 0
+            ? PdfCompressionService.BuildCompressionNote(originalTotalBytes, finalTotalBytes)
+            : null;
+
         return new(pages.Count, files, errors, token.IsCancellationRequested)
         {
-            CompletedPages = kind is ExportKind.AllPdf or ExportKind.SelectedPdf ? (files.Count > 0 ? pages.Count : 0) : files.Count
+            CompletedPages = kind is ExportKind.AllPdf or ExportKind.SelectedPdf ? (files.Count > 0 ? pages.Count : 0) : files.Count,
+            OriginalTotalBytes = originalTotalBytes,
+            FinalTotalBytes = finalTotalBytes,
+            CompressionSummary = compressionSummary
         };
     }
 }

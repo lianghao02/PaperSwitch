@@ -699,6 +699,29 @@
                                           MinWidth="62" VerticalContentAlignment="Center" AutomationProperties.Name="頁碼字體大小" />
                                 <TextBlock Text="pt" Margin="6,0,0,0" VerticalAlignment="Center" />
                             </WrapPanel>
+
+                            <CheckBox x:Name="CompressPdfCheckBox" Content="縮小 PDF 容量" Style="{StaticResource CozyCheckBox}"
+                                      IsChecked="{Binding Options.CompressPdf}" VerticalAlignment="Center" Margin="20,0,0,0"
+                                      ToolTip="縮小輸出 PDF 檔案體積；不套用至 PNG 圖片，且不會越壓越大。" />
+                            <WrapPanel x:Name="CompressPdfOptionsPanel"
+                                       Visibility="{Binding Options.CompressPdf, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                       VerticalAlignment="Center">
+                                <ComboBox x:Name="CompressionLevelComboBox"
+                                          SelectedIndex="{Binding Options.CompressionLevelIndex, Mode=TwoWay}"
+                                          MinWidth="156" Margin="10,0,0,0" VerticalContentAlignment="Center"
+                                          AutomationProperties.Name="PDF 壓縮強度">
+                                    <ComboBoxItem Content="輕度（保留文字）" />
+                                    <ComboBoxItem Content="中度（掃描件推薦）" />
+                                    <ComboBoxItem Content="高度（體積最小）" />
+                                </ComboBox>
+                                <TextBlock x:Name="CompressionLevelHintText"
+                                           Text="{Binding Options.CompressionLevelHint}"
+                                           Style="{StaticResource TextMeta}"
+                                           Foreground="{StaticResource BrushPencilGray}"
+                                           FontWeight="SemiBold"
+                                           Margin="8,0,0,0"
+                                           VerticalAlignment="Center" />
+                            </WrapPanel>
                         </WrapPanel>
                         <UniformGrid Columns="5" Rows="1" Grid.Row="3" Margin="0,6,0,0">
                             <UniformGrid.Resources>

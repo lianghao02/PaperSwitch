@@ -3,63 +3,71 @@
 ## 核心元資料 (Metadata)
 - **Repository**：lianghao02/PaperSwitch
 - **Branch**：main
-- **Commit SHA**：dc2d1e70c34920244b2c9d0398d4b67db23b1593（基準標籤 v4.8.0；本輪細節修訂尚未提交）
+- **Commit SHA**：4e14759（基準標籤 v4.8.1；本輪 PDF 縮小容量功能尚未提交）
 - **Skill Version**：v1.0.0
-- **Task Type**：RELEASE
+- **Task Type**：IMPROVE
 - **Local Path Hint**：09_PaperSwitch
 
 ---
 
 ## 目前狀態
-已提交並推送至 `main`（於 v4.8.0 基準上完成選檔清單補齊、多頁 TIFF 展開、實測列數鍵盤導航修正、收合工具盒完全釋放工作桌寬度、轉檔任務捲軸留白與 README 快捷鍵勘誤；127/127 測試全數通過、全方案 0 警告 0 錯誤）
+已提交並推送至 `main`（已完成零外部相依之三段強度「縮小 PDF 容量」功能、不越壓越大保護、容量前後對比摘要與完整回歸驗證；133/133 測試全數通過、全方案 0 警告 0 錯誤）
 
 ## 本輪目標
-修訂 v4.8.0 唯讀健檢確認的最後 3 項細節小問題：
-1. 補齊「＋ 加入檔案」`OpenFileDialog` 篩選清單（納入 `.xlsm`、`.xlsb`、`.csv`、`.rtf`、`.ppsx`、`.pps`、`.tif`、`.tiff`、`.ico` 等後端實際支援格式），並讓 `ImageConverterService` 支援多頁 TIFF 逐頁展開為 PDF 頁面。
-2. 修正 `MainWindow.GetVisualColumnCount()`：改為實測工作桌第一排容器個數（含精準 padding／卡片邊距備援），解決寬螢幕小縮圖下 `↑`／`↓` 偏移問題。
-3. 收合左側 `☰ 工具盒` 時將整個左側面板 `SidebarPanel` 隱藏（消除約 100px 空白直柱），並在工作桌綠標題帶左側顯示 `☰ 工具盒` 展開按鈕；同步替轉檔任務列表加上右側捲軸留白，並修正 `README.md` 快捷鍵表（移除未綁定的 `Backspace`）。
+新增使用者可自選之「縮小 PDF 容量」功能，維持零外部套件／零防毒誤報風險與預設無損向量匯出原則：
+1. 於 `ExportOptions` 新增 `CompressPdf`（預設關閉）與 `PdfCompressionLevel` 三段強度：**輕度（保留文字）**、**中度（掃描件推薦）**、**高度（體積最小）**，並提供即時白話說明文案。
+2. 建立 `PdfCompressionService`：
+   - 輕度：開啟 `PdfSharp` 最佳串流壓縮，安全重壓無遮罩之 RGB／灰階大圖（JPEG 與 Flate 點陣圖），完整保留向量文字與可選取搜尋能力。
+   - 中度（150 DPI）／高度（110 DPI）：以 Windows 內建 `Windows.Data.Pdf` 依視覺尺寸（含旋轉與裁切）重新繪製為 JPEG 頁面，大幅縮小掃描件體積。
+   - 全模式內建「不越壓越大」防呆，若壓縮後大於等於原成品即保留較小版本。
+3. 整合至 `ExportCoordinator`（適用全部合併、選取合併、逐頁拆分與工作桌／燈箱右鍵匯出 PDF，PNG 圖片不套用），並於 `MainViewModel` 狀態列與 `GameDialog.ShowExportDone` 顯示壓縮前後大小與減少百分比。
+4. 於 `MainWindow.xaml` 底部「成果匯出」列加入 `☐ 縮小 PDF 容量` 與強度下拉選單＋白話旁註，勾選才展開不佔空間。
 
 ## 基準與已確認事實 (Baseline & Confirmed Facts)
-- 接手基準：Commit `dc2d1e7`（`v4.8.0`），前期測試 125/125 通過、0 警告。
-- 本輪新增 2 項驗證測試後，全方案 **127/127 通過、0 警告、0 錯誤**。
+- 接手基準：Commit `4e14759`（`v4.8.1`），前期測試 127/127 通過、0 警告。
+- 本輪新增 6 項測試後，全方案 **133/133 通過、0 警告、0 錯誤**。
 
 ## 已完成 (Completed)
-- `dotnet-src/src/PaperSwitch/Services/ImageConverterService.cs`：多頁 TIFF（`.tif`/`.tiff`）逐幀轉成多頁 PDF，其餘圖片維持單幀處理避免動圖爆頁。
-- `dotnet-src/src/PaperSwitch/MainWindow.xaml`：收合工具盒時隱藏整個 `SidebarPanel` 並在綠標題列顯示 `SidebarRestoreToggle`；`TaskItemsControl` 加入右側 `4px` 留白避免貼近捲軸。
-- `dotnet-src/src/PaperSwitch/MainWindow.xaml.cs`：`GetVisualColumnCount()` 改為實測第一列卡片數＋精準備援計算；補齊 `OpenFileDialog.Filter` 支援格式清單。
-- `dotnet-src/tests/PaperSwitch.Tests/ImageConverterServiceTests.cs` & `WpfSmokeTests.cs`：新增多頁 TIFF 3 頁轉換測試，以及收合工具盒釋放寬度＋視覺列數實測對齊快照測試。
-- `README.md`：修正刪除快捷鍵說明為 `Delete`。
+- `dotnet-src/src/PaperSwitch/Models/ExportOptions.cs`：新增 `PdfCompressionLevel`、`CompressPdf`、`CompressionLevel`、`CompressionLevelIndex` 與 `CompressionLevelHint`。
+- `dotnet-src/src/PaperSwitch/Services/PdfCompressionService.cs`：實作輕度保留文字壓縮、中／高度掃描件重壓、不放大保護與 `FormatFileSize`／`BuildCompressionNote`。
+- `dotnet-src/src/PaperSwitch/Services/ExportCoordinator.cs` & `ViewModels/MainViewModel.cs`：整合背景壓縮流程至匯出管線並回報容量變化摘要。
+- `dotnet-src/src/PaperSwitch/MainWindow.xaml`：於「PDF 加上頁碼」旁加入 `CompressPdfCheckBox`、`CompressionLevelComboBox` 與 `CompressionLevelHintText`。
+- `dotnet-src/tests/PaperSwitch.Tests/PdfCompressionTests.cs` & `WpfSmokeTests.cs`：新增 6 項測試涵蓋輕度保留文字、中／高度旋轉頁壓縮、空白頁不放大保護、`ExportCoordinator` 端對端摘要與 STA 介面展開驗證。
+- `README.md`：補充「縮小 PDF 容量」三段強度操作說明。
 
 ## 異動檔案 (Changed Files)
+- dotnet-src/src/PaperSwitch/Models/ExportOptions.cs
+- dotnet-src/src/PaperSwitch/Services/PdfCompressionService.cs
+- dotnet-src/src/PaperSwitch/Services/ExportCoordinator.cs
+- dotnet-src/src/PaperSwitch/ViewModels/MainViewModel.cs
 - dotnet-src/src/PaperSwitch/MainWindow.xaml
-- dotnet-src/src/PaperSwitch/MainWindow.xaml.cs
-- dotnet-src/src/PaperSwitch/Services/ImageConverterService.cs
-- dotnet-src/tests/PaperSwitch.Tests/ImageConverterServiceTests.cs
+- dotnet-src/tests/PaperSwitch.Tests/PdfCompressionTests.cs
 - dotnet-src/tests/PaperSwitch.Tests/WpfSmokeTests.cs
 - README.md
 - HANDOFF.md
 
 ## 刻意未修改 (Do Not Do / Deliberately Omitted)
-- 維持既有 2D Q 版文具工坊配置與極簡工作流程，不額外堆疊複雜功能或改寫虛擬化面板。
-- 已升版至 `v4.8.1`（完成 `PaperSwitch-v4.8.1-Standalone.exe` 單檔封裝與 GitHub Release 發布）。
+- 預設關閉 `CompressPdf` 且不寫入偏好檔，確保平常一鍵匯出維持原本 100% 無損向量合成。
+- 未引入任何外部壓縮執行檔或 AGPL 套件（零防毒誤報與授權風險）。
+- 未升版（仍維持 v4.8.1，僅提交功能至 `main`）。
 
 ## 尚未完成 (Remaining Work)
 - **P1 (阻斷/必須)**：無。
-- **P2 (重要/當次)**：無；本專案功能與介面均已收斂至穩定交付水準。
-- **P3 (改善建議/暫緩)**：跨電腦與實體 Office COM 環境人工驗收。
+- **P2 (重要/當次)**：無；功能已通過測試並推送至遠端。
+- **P3 (改善建議/暫緩)**：無。
 
 ## 驗證結果 (Validation)
 ### 已執行測試與結果
-- `pwsh -NoProfile -File dotnet-src/scripts/qa.ps1`：127／127 通過（0 警告、0 錯誤）。
+- `pwsh -NoProfile -File dotnet-src/scripts/qa.ps1`：133／133 通過（0 警告、0 錯誤）。
 - `pwsh -NoProfile -File dotnet-src/scripts/build.ps1`：成功建置標準 AppHost 版 `dist\publish\PaperSwitch.exe`（168 KB）。
 - `pwsh -NoProfile -File dotnet-src/scripts/run.ps1 -ValidateOnly`：正確指向 `D:\Development\GitHub\09_PaperSwitch\dist\publish\PaperSwitch.exe`。
-- 視覺快照覆核（`sidebar_expanded_v1.png`、`sidebar_collapsed_v1.png`）：確認 1280×800 收合後左側空白直柱完全消失，單列卡片由 9 張增為 11 張，綠標題帶左側 `☰ 工具盒` 清楚對齊。
+- 視覺快照覆核（`compress_options_open_v1.png`）：確認展開壓縮選項與白話旁註後底部匯出列對齊無截斷。
 - `git diff --check`：通過（0 錯誤）。
 
 ## Git 狀態
-- 基準 Commit：`dc2d1e7`；本輪 7 個修改檔案已提交並推送至 `origin/main`（最新 Commit 以 `git rev-parse HEAD` 為準）。
+- 基準 Commit：`4e14759`（`v4.8.1`）；本輪 9 個異動／新增檔案已提交並推送至 `origin/main`（最新 Commit 以 `git rev-parse HEAD` 為準）。
 - Push：是。
 - Branch：main。
 
 ## 下一步建議動作 (Next Recommended Action)
-目前版本 `v4.8.1` 已穩定交付並完成發布；後續僅於實際 Bug 或需求時重開維護。
+目前功能已於 `main` 上線；若之後需要對外發布新版獨立單檔執行檔（例如 `v4.9.0`），再依 Release 流程升版打包即可。

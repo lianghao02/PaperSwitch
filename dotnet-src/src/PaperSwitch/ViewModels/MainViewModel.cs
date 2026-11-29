@@ -365,13 +365,15 @@ namespace PaperSwitch.ViewModels
                     StatusMessage = $"輸出 {p.Current} / {p.Total}：{p.FileName}";
                 });
                 var result = await _exportCoordinator.ExportAsync(kind, pages, options, _operationCancellation.Token, progress);
-                StatusMessage = result.Summary;
+                StatusMessage = string.IsNullOrWhiteSpace(result.CompressionSummary)
+                    ? result.Summary
+                    : $"{result.Summary}｜{result.CompressionSummary}";
                 if (showCompletionDialog)
                 {
                     if (result.Errors.Count > 0)
                         GameDialog.Show(result.Summary + "\n\n" + string.Join("\n", result.Errors.Take(8)), "輸出需要處理", MessageBoxButton.OK, MessageBoxImage.Warning);
                     else if (result.Files.Count > 0)
-                        GameDialog.ShowExportDone(result.Summary, options.OutputDirectory);
+                        GameDialog.ShowExportDone(result.Summary, options.OutputDirectory, result.CompressionSummary);
                 }
             }
             finally
