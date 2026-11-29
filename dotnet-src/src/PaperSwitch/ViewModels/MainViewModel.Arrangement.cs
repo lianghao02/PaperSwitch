@@ -185,6 +185,28 @@ namespace PaperSwitch.ViewModels
             ApplyPageEdit(() => page.Rotation = (page.Rotation + delta + 360) % 360);
         }
 
+        /// <summary>
+        /// 僅移除指定的單一張頁面（供卡片右上／右下懸停「刪除此頁」按鈕使用，不誤刪其他多選頁面）。
+        /// </summary>
+        public void DeletePage(PaperItem? page)
+        {
+            if (page == null || !Pages.Contains(page)) return;
+
+            if (!ApplyPageEdit(() =>
+            {
+                Pages.Remove(page);
+                page.IsSelected = false;
+
+                if (ReferenceEquals(SelectedPage, page))
+                {
+                    SelectedPage = Pages.FirstOrDefault(p => p.IsSelected);
+                }
+            })) return;
+
+            NotifySelectionChanged();
+            StatusMessage = $"已移除「{page.SourceFileName}」第 {page.DisplayPageNumber} 頁";
+        }
+
         [RelayCommand]
         public void DeleteSelected()
         {

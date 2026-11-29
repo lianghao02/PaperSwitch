@@ -178,10 +178,12 @@ namespace PaperSwitch.Services
         {
             if (imageDict.Stream?.Value == null || imageDict.Stream.Value.Length == 0) return;
 
-            // 跳過帶透明遮罩或模板遮罩的影像，避免壓出黑底或殘影
+            // 跳過帶透明遮罩、模板遮罩或自訂色彩解碼轉換（例如掃描件反相 /Decode [1 0]）的影像，避免壓出黑底或反白反黑
             if (imageDict.Elements.ContainsKey("/SMask") ||
                 imageDict.Elements.ContainsKey("/Mask") ||
-                imageDict.Elements.GetBoolean("/ImageMask"))
+                imageDict.Elements.GetBoolean("/ImageMask") ||
+                imageDict.Elements.ContainsKey("/Decode") ||
+                imageDict.Elements.ContainsKey("/DecodeParms"))
             {
                 return;
             }

@@ -507,4 +507,66 @@ public sealed class RevisionTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void DeletePage_DuringMultiSelection_DeletesOnlyTargetPageAndPreservesUndo()
+    {
+        var vm = new MainViewModel();
+        var p1 = new PaperItem { SourceFileName = "甲.pdf", DisplayPageNumber = 1, IsSelected = true };
+        var p2 = new PaperItem { SourceFileName = "乙.pdf", DisplayPageNumber = 2, IsSelected = true };
+        var p3 = new PaperItem { SourceFileName = "丙.pdf", DisplayPageNumber = 3, IsSelected = false };
+        vm.Pages.Add(p1);
+        vm.Pages.Add(p2);
+        vm.Pages.Add(p3);
+        vm.SelectedPage = p2;
+        vm.NotifySelectionChanged();
+
+        vm.DeletePage(p2);
+
+        Assert.Equal(2, vm.Pages.Count);
+        Assert.Contains(p1, vm.Pages);
+        Assert.DoesNotContain(p2, vm.Pages);
+        Assert.Contains(p3, vm.Pages);
+        Assert.True(p1.IsSelected);
+        Assert.Equal(1, vm.SelectedPageCount);
+
+        vm.Undo();
+        Assert.Equal(3, vm.Pages.Count);
+        Assert.Contains(p2, vm.Pages);
+    }
+
+    [Fact]
+    public async Task LightboxViewModel_WhileExporting_BlocksNavigationAndRotation()
+    {
+        var pages = new System.Collections.ObjectModel.ObservableCollection<PaperItem>
+        {
+            new() { SourceFileName = "一.pdf", DisplayPageNumber = 1, TotalPagesInSource = 2 },
+            new() { SourceFileName = "二.pdf", DisplayPageNumber = 2, TotalPagesInSource = 2 }
+        };
+
+        var exportGate = new TaskCompletionSource<bool>();
+        var callbacks = new LightboxHostCallbacks(
+            RotatePage: (p, deg) => p.Rotation = (p.Rotation + deg + 360) % 360,
+            ExportPagesAsync: async (_, _) => await exportGate.Task);
+
+        var lightboxVm = new LightboxViewModel(pages[0], pages, callbacks);
+        var exportTask = lightboxVm.ExportCurrentPdfAsync();
+
+        Assert.True(lightboxVm.IsExporting);
+        Assert.False(lightboxVm.CanInteract);
+        Assert.False(lightboxVm.NextPageCommand.CanExecute(null));
+        Assert.False(lightboxVm.RotateClockwiseCommand.CanExecute(null));
+        Assert.False(lightboxVm.RotateCounterClockwiseCommand.CanExecute(null));
+
+        lightboxVm.RotateClockwise();
+        Assert.Equal(0, pages[0].Rotation);
+
+        exportGate.SetResult(true);
+        await exportTask;
+
+        Assert.False(lightboxVm.IsExporting);
+        Assert.True(lightboxVm.CanInteract);
+        Assert.True(lightboxVm.NextPageCommand.CanExecute(null));
+        Assert.True(lightboxVm.RotateClockwiseCommand.CanExecute(null));
+    }
 }

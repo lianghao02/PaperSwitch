@@ -76,6 +76,13 @@ namespace PaperSwitch
             ViewModel = new LightboxViewModel(initialPage, allPages, callbacks);
             DataContext = ViewModel;
             PreviewContextMenu.DataContext = ViewModel;
+            Closing += (_, e) =>
+            {
+                if (ViewModel.IsExporting)
+                {
+                    e.Cancel = true;
+                }
+            };
             Closed += (_, _) =>
             {
                 EndPan();
@@ -85,6 +92,11 @@ namespace PaperSwitch
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (ViewModel.IsExporting)
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape)
             {
                 Close();
@@ -116,6 +128,7 @@ namespace PaperSwitch
 
         private void Close_Click(object sender, RoutedEventArgs e)
         {
+            if (ViewModel.IsExporting) return;
             Close();
         }
 

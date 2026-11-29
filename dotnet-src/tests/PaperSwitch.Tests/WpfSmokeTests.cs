@@ -579,5 +579,97 @@ namespace PaperSwitch.Tests
             Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "PDF 壓縮選項渲染驗證逾時。");
             if (failure != null) throw failure;
         }
+
+        [Fact]
+        public void MainWindow_DualCheckedOptions_SelectionDisableAndBusyGuards_WorkOnSta()
+        {
+            Exception? failure = null;
+            var thread = new Thread(() =>
+            {
+                MainWindow? window = null;
+                try
+                {
+                    EnsureApplication();
+                    window = new MainWindow();
+                    var vm = (PaperSwitch.ViewModels.MainViewModel)window.DataContext;
+                    var p1 = new PaperSwitch.Models.PaperItem
+                    {
+                        SourceFileName = "雙選項驗收.pdf",
+                        DisplayPageNumber = 1,
+                        TotalPagesInSource = 2,
+                        IsLoadingThumbnail = false,
+                        IsSelected = false
+                    };
+                    var p2 = new PaperSwitch.Models.PaperItem
+                    {
+                        SourceFileName = "雙選項驗收.pdf",
+                        DisplayPageNumber = 2,
+                        TotalPagesInSource = 2,
+                        IsLoadingThumbnail = false,
+                        IsSelected = false
+                    };
+                    vm.Pages.Add(p1);
+                    vm.Pages.Add(p2);
+
+                    // 1. 0 張選取時，依賴選取的 6 顆側欄按鈕皆應停用；選取後應啟用
+                    string[] selectionButtons =
+                    {
+                        "SidebarSelectSourceButton", "SidebarRotateCcwButton", "SidebarRotateCwButton",
+                        "SidebarMoveLeftButton", "SidebarMoveRightButton", "SidebarDeleteSelectedButton"
+                    };
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                    foreach (var name in selectionButtons)
+                    {
+                        var btn = (System.Windows.Controls.Button)window.FindName(name);
+                        Assert.False(btn.IsEnabled, $"0 張選取時按鈕 {name} 應為停用狀態");
+                    }
+
+                    p1.IsSelected = true;
+                    vm.SelectedPage = p1;
+                    vm.NotifySelectionChanged();
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                    foreach (var name in selectionButtons)
+                    {
+                        var btn = (System.Windows.Controls.Button)window.FindName(name);
+                        Assert.True(btn.IsEnabled, $"已選取頁面時按鈕 {name} 應為啟用狀態");
+                    }
+
+                    // 2. 同時勾選「PDF 加上頁碼」與「縮小 PDF 容量」，960x720 下不拆散勾選框與下拉選單
+                    vm.Options.AddPageNumbers = true;
+                    vm.Options.CompressPdf = true;
+                    vm.Options.CompressionLevel = PaperSwitch.Models.PdfCompressionLevel.Medium;
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+                    string outDir = Environment.GetEnvironmentVariable("PAPERSWITCH_SNAPSHOT_DIR")
+                        ?? Path.Combine(Path.GetTempPath(), "PaperSwitch-ui-snapshots");
+                    Directory.CreateDirectory(outDir);
+                    RenderWindowToPng(window, Path.Combine(outDir, "compress_and_pagenum_960.png"), 960, 720);
+                    RenderWindowToPng(window, Path.Combine(outDir, "compress_and_pagenum_1280.png"), 1280, 900);
+
+                    RenderWindowToPng(window, Path.Combine(outDir, "compress_and_pagenum_960.png"), 960, 720);
+                    var content = (UIElement)window.Content;
+                    var compressCheck = (FrameworkElement)window.FindName("CompressPdfCheckBox");
+                    var compressCombo = (FrameworkElement)window.FindName("CompressionLevelComboBox");
+                    double checkY = compressCheck.TranslatePoint(new Point(0, compressCheck.ActualHeight / 2), content).Y;
+                    double comboY = compressCombo.TranslatePoint(new Point(0, compressCombo.ActualHeight / 2), content).Y;
+                    Assert.True(Math.Abs(checkY - comboY) <= 8,
+                        $"960x720 雙選項下，壓縮勾選框與強度選單應保持同一列（checkY={checkY:F1}, comboY={comboY:F1}）");
+
+                    // 3. 忙碌狀態下，標題帶失敗按鈕與空狀態選檔按鈕皆不可點
+                    vm.IsBusy = true;
+                    window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                    Assert.False(((FrameworkElement)window.FindName("ShowFailedTasksButton")).IsEnabled);
+                    Assert.False(((FrameworkElement)window.FindName("EmptyStateSelectFilesButton")).IsEnabled);
+                    vm.IsBusy = false;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { window?.Close(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "雙選項對齊與停用防護驗證逾時。");
+            if (failure != null) throw failure;
+        }
     }
 }

@@ -54,5 +54,29 @@ namespace PaperSwitch.Tests
                 }
             }
         }
+
+        [Fact]
+        public void GetUniquePdfPath_SameStemCollision_AppendsIncrementalSuffix()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"paperswitch-excel-collision-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string first = OfficeConverterService.GetUniquePdfPath(dir, "報表");
+                Assert.Equal(Path.Combine(dir, "報表.pdf"), first);
+                File.WriteAllText(first, "pdf-1");
+
+                string second = OfficeConverterService.GetUniquePdfPath(dir, "報表");
+                Assert.Equal(Path.Combine(dir, "報表_1.pdf"), second);
+                File.WriteAllText(second, "pdf-2");
+
+                string third = OfficeConverterService.GetUniquePdfPath(dir, "報表");
+                Assert.Equal(Path.Combine(dir, "報表_2.pdf"), third);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -143,6 +144,52 @@ namespace PaperSwitch.Services
             return tcs.Task;
         }
 
+        private static void ReleaseComObjectSafe(object? comObject)
+        {
+            if (comObject == null) return;
+            try
+            {
+                if (Marshal.IsComObject(comObject))
+                {
+                    Marshal.FinalReleaseComObject(comObject);
+                }
+            }
+            catch { }
+        }
+
+        private static bool HasRunningProcess(string processName)
+        {
+            Process[] processes = Array.Empty<Process>();
+            try
+            {
+                processes = Process.GetProcessesByName(processName);
+                return processes.Length > 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                foreach (var proc in processes)
+                {
+                    try { proc.Dispose(); } catch { }
+                }
+            }
+        }
+
+        internal static string GetUniquePdfPath(string outputDir, string baseFileName)
+        {
+            string candidate = Path.Combine(outputDir, $"{baseFileName}.pdf");
+            int counter = 1;
+            while (File.Exists(candidate))
+            {
+                candidate = Path.Combine(outputDir, $"{baseFileName}_{counter}.pdf");
+                counter++;
+            }
+            return candidate;
+        }
+
         /// <summary>
         /// 在專屬 STA 執行緒中執行 Word COM 轉檔
         /// </summary>
@@ -153,61 +200,70 @@ namespace PaperSwitch.Services
             {
                 return await RunInStaThreadAsync(() =>
                 {
-                    dynamic? wordApp = null;
-                    dynamic? doc = null;
-                    try
-                    {
-                        var wordType = Type.GetTypeFromProgID("Word.Application");
-                        if (wordType == null)
-                        {
-                            return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft Word，無法進行 Word 轉檔。");
-                        }
-
-                        wordApp = Activator.CreateInstance(wordType);
-                        if (wordApp is null)
-                        {
-                            return ConversionResult.Fail(inputPath, "無法啟動 Microsoft Word，請確認 Office 安裝、授權及資訊安全政策。");
-                        }
-
-                        wordApp.Visible = false;
-                        wordApp.DisplayAlerts = 0; // wdAlertsNone
-
-                        var targetDir = Path.GetDirectoryName(outputPath);
-                        if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
-                        {
-                            Directory.CreateDirectory(targetDir);
-                        }
-
-                        doc = wordApp.Documents.Open(FileName: inputPath, ReadOnly: true, Visible: false);
-                        // 17 = wdExportFormatPDF
-                        doc.ExportAsFixedFormat(OutputFileName: outputPath, ExportFormat: 17);
-
-                        return ConversionResult.Ok(inputPath, outputPath);
-                    }
-                    catch (Exception ex)
-                    {
-                        return ConversionResult.Fail(inputPath, $"Word 轉檔失敗: {ex.Message}", ex.ToString());
-                    }
-                    finally
-                    {
-                        if (doc != null)
-                        {
-                            try { doc.Close(SaveChanges: false); } catch { }
-                            try { Marshal.FinalReleaseComObject(doc); } catch { }
-                        }
-                        if (wordApp != null)
-                        {
-                            try { wordApp.Quit(SaveChanges: false); } catch { }
-                            try { Marshal.FinalReleaseComObject(wordApp); } catch { }
-                        }
-                        GC.Collect();
-                        GC.WaitForPendingFinalizers();
-                    }
+                    var result = ConvertWordCore(inputPath, outputPath);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    return result;
                 });
             }
             finally
             {
                 _comLock.Release();
+            }
+        }
+
+        private static ConversionResult ConvertWordCore(string inputPath, string outputPath)
+        {
+            dynamic? wordApp = null;
+            dynamic? documents = null;
+            dynamic? doc = null;
+            try
+            {
+                var wordType = Type.GetTypeFromProgID("Word.Application");
+                if (wordType == null)
+                {
+                    return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft Word，無法進行 Word 轉檔。");
+                }
+
+                wordApp = Activator.CreateInstance(wordType);
+                if (wordApp is null)
+                {
+                    return ConversionResult.Fail(inputPath, "無法啟動 Microsoft Word，請確認 Office 安裝、授權及資訊安全政策。");
+                }
+
+                wordApp.Visible = false;
+                wordApp.DisplayAlerts = 0; // wdAlertsNone
+
+                var targetDir = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
+                {
+                    Directory.CreateDirectory(targetDir);
+                }
+
+                documents = wordApp.Documents;
+                doc = documents.Open(FileName: inputPath, ReadOnly: true, Visible: false);
+                // 17 = wdExportFormatPDF
+                doc.ExportAsFixedFormat(OutputFileName: outputPath, ExportFormat: 17);
+
+                return ConversionResult.Ok(inputPath, outputPath);
+            }
+            catch (Exception ex)
+            {
+                return ConversionResult.Fail(inputPath, $"Word 轉檔失敗: {ex.Message}", ex.ToString());
+            }
+            finally
+            {
+                if (doc != null)
+                {
+                    try { doc.Close(SaveChanges: false); } catch { }
+                    ReleaseComObjectSafe(doc);
+                }
+                ReleaseComObjectSafe(documents);
+                if (wordApp != null)
+                {
+                    try { wordApp.Quit(SaveChanges: false); } catch { }
+                    ReleaseComObjectSafe(wordApp);
+                }
             }
         }
 
@@ -221,147 +277,10 @@ namespace PaperSwitch.Services
             {
                 return await RunInStaThreadAsync(() =>
                 {
-                    dynamic? excelApp = null;
-                    dynamic? workbook = null;
-                    var generatedPdfs = new List<string>();
-
-                    try
-                    {
-                        var excelType = Type.GetTypeFromProgID("Excel.Application");
-                        if (excelType == null)
-                        {
-                            return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft Excel，無法進行 Excel 轉檔。");
-                        }
-
-                        excelApp = Activator.CreateInstance(excelType);
-                        if (excelApp is null)
-                        {
-                            return ConversionResult.Fail(inputPath, "無法啟動 Microsoft Excel，請確認 Office 安裝、授權及資訊安全政策。");
-                        }
-
-                        excelApp.Visible = false;
-                        excelApp.DisplayAlerts = false;
-
-                        if (!Directory.Exists(outputDir))
-                        {
-                            Directory.CreateDirectory(outputDir);
-                        }
-
-                        workbook = excelApp.Workbooks.Open(Filename: inputPath, ReadOnly: true);
-                        var stem = Path.GetFileNameWithoutExtension(inputPath);
-
-                        var validSheets = new List<dynamic>();
-                        foreach (dynamic ws in workbook.Worksheets)
-                        {
-                            if (ws.Visible == -1) // -1 = xlSheetVisible
-                            {
-                                bool hasContent = false;
-                                try
-                                {
-                                    if (ws.Shapes.Count > 0) hasContent = true;
-                                    else
-                                    {
-                                        double count = excelApp.WorksheetFunction.CountA(ws.Cells);
-                                        if (count > 0) hasContent = true;
-                                    }
-                                }
-                                catch
-                                {
-                                    hasContent = true; // 讀取失敗時採保守保留策略
-                                }
-
-                                if (hasContent)
-                                {
-                                    validSheets.Add(ws);
-                                }
-                            }
-                        }
-
-                        if (validSheets.Count == 0)
-                        {
-                            // 保底：若全部被判定為空，則加入所有可見工作表
-                            foreach (dynamic ws in workbook.Worksheets)
-                            {
-                                if (ws.Visible == -1) validSheets.Add(ws);
-                            }
-                        }
-
-                        if (validSheets.Count <= 1)
-                        {
-                            var singlePdfPath = Path.Combine(outputDir, $"{stem}.pdf");
-                            if (validSheets.Count == 1)
-                            {
-                                dynamic ws = validSheets[0];
-                                if (fitToPage)
-                                {
-                                    try
-                                    {
-                                        ws.PageSetup.Zoom = false;
-                                        ws.PageSetup.FitToPagesWide = 1;
-                                        ws.PageSetup.FitToPagesTall = false;
-                                    }
-                                    catch { }
-                                }
-                                ws.ExportAsFixedFormat(0 /* xlTypePDF */, singlePdfPath);
-                            }
-                            else
-                            {
-                                workbook.ExportAsFixedFormat(0 /* xlTypePDF */, singlePdfPath);
-                            }
-                            generatedPdfs.Add(singlePdfPath);
-                        }
-                        else
-                        {
-                            foreach (dynamic ws in validSheets)
-                            {
-                                string sheetName = ws.Name;
-                                string safeSheetName = ExportFileNaming.SanitizeFileName(sheetName, "工作表");
-
-                                var sheetPdfPath = Path.Combine(outputDir, $"{stem}_{safeSheetName}.pdf");
-                                int counter = 1;
-                                while (File.Exists(sheetPdfPath))
-                                {
-                                    sheetPdfPath = Path.Combine(outputDir, $"{stem}_{safeSheetName}_{counter}.pdf");
-                                    counter++;
-                                }
-
-                                if (fitToPage)
-                                {
-                                    try
-                                    {
-                                        ws.PageSetup.Zoom = false;
-                                        ws.PageSetup.FitToPagesWide = 1;
-                                        ws.PageSetup.FitToPagesTall = false;
-                                    }
-                                    catch { }
-                                }
-
-                                ws.ExportAsFixedFormat(0 /* xlTypePDF */, sheetPdfPath);
-                                generatedPdfs.Add(sheetPdfPath);
-                            }
-                        }
-
-                        return ConversionResult.Ok(inputPath, generatedPdfs.ToArray());
-                    }
-                    catch (Exception ex)
-                    {
-                        return ConversionResult.Fail(inputPath, $"Excel 轉檔失敗: {ex.Message}", ex.ToString());
-                    }
-                    finally
-                    {
-                        if (workbook != null)
-                        {
-                            try { workbook.Close(SaveChanges: false); } catch { }
-                            try { Marshal.FinalReleaseComObject(workbook); } catch { }
-                        }
-                        if (excelApp != null)
-                        {
-                            try { excelApp.Quit(); } catch { }
-                            try { Marshal.FinalReleaseComObject(excelApp); } catch { }
-                        }
-                        GC.Collect();
-                        GC.WaitForPendingFinalizers();
-                    }
+                    var result = ConvertExcelCore(inputPath, outputDir, fitToPage);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    return result;
                 });
             }
             finally
@@ -370,8 +289,178 @@ namespace PaperSwitch.Services
             }
         }
 
+        private static ConversionResult ConvertExcelCore(string inputPath, string outputDir, bool fitToPage)
+        {
+            dynamic? excelApp = null;
+            dynamic? workbooks = null;
+            dynamic? workbook = null;
+            dynamic? worksheets = null;
+            dynamic? worksheetFunction = null;
+            var acquiredSheets = new List<object>();
+            var generatedPdfs = new List<string>();
+
+            try
+            {
+                var excelType = Type.GetTypeFromProgID("Excel.Application");
+                if (excelType == null)
+                {
+                    return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft Excel，無法進行 Excel 轉檔。");
+                }
+
+                excelApp = Activator.CreateInstance(excelType);
+                if (excelApp is null)
+                {
+                    return ConversionResult.Fail(inputPath, "無法啟動 Microsoft Excel，請確認 Office 安裝、授權及資訊安全政策。");
+                }
+
+                excelApp.Visible = false;
+                excelApp.DisplayAlerts = false;
+
+                if (!Directory.Exists(outputDir))
+                {
+                    Directory.CreateDirectory(outputDir);
+                }
+
+                workbooks = excelApp.Workbooks;
+                workbook = workbooks.Open(Filename: inputPath, ReadOnly: true);
+                var stem = Path.GetFileNameWithoutExtension(inputPath);
+
+                worksheets = workbook.Worksheets;
+                worksheetFunction = excelApp.WorksheetFunction;
+                int sheetCount = worksheets.Count;
+
+                var visibleSheets = new List<dynamic>();
+                var validSheets = new List<dynamic>();
+                for (int i = 1; i <= sheetCount; i++)
+                {
+                    dynamic ws = worksheets[i];
+                    acquiredSheets.Add(ws);
+
+                    if (ws.Visible != -1) continue; // -1 = xlSheetVisible
+                    visibleSheets.Add(ws);
+
+                    bool hasContent = false;
+                    dynamic? shapes = null;
+                    dynamic? cells = null;
+                    try
+                    {
+                        shapes = ws.Shapes;
+                        if (shapes.Count > 0)
+                        {
+                            hasContent = true;
+                        }
+                        else
+                        {
+                            cells = ws.Cells;
+                            double count = worksheetFunction.CountA(cells);
+                            if (count > 0) hasContent = true;
+                        }
+                    }
+                    catch
+                    {
+                        hasContent = true; // 讀取失敗時採保守保留策略
+                    }
+                    finally
+                    {
+                        ReleaseComObjectSafe(cells);
+                        ReleaseComObjectSafe(shapes);
+                    }
+
+                    if (hasContent)
+                    {
+                        validSheets.Add(ws);
+                    }
+                }
+
+                if (validSheets.Count == 0 && visibleSheets.Count > 0)
+                {
+                    // 保底：若全部被判定為空，則加入所有可見工作表
+                    validSheets.AddRange(visibleSheets);
+                }
+
+                if (validSheets.Count <= 1)
+                {
+                    var singlePdfPath = GetUniquePdfPath(outputDir, stem);
+                    if (validSheets.Count == 1)
+                    {
+                        dynamic ws = validSheets[0];
+                        if (fitToPage)
+                        {
+                            ApplyFitToPage(ws);
+                        }
+                        ws.ExportAsFixedFormat(0 /* xlTypePDF */, singlePdfPath);
+                    }
+                    else
+                    {
+                        workbook.ExportAsFixedFormat(0 /* xlTypePDF */, singlePdfPath);
+                    }
+                    generatedPdfs.Add(singlePdfPath);
+                }
+                else
+                {
+                    foreach (dynamic ws in validSheets)
+                    {
+                        string sheetName = ws.Name;
+                        string safeSheetName = ExportFileNaming.SanitizeFileName(sheetName, "工作表");
+                        var sheetPdfPath = GetUniquePdfPath(outputDir, $"{stem}_{safeSheetName}");
+
+                        if (fitToPage)
+                        {
+                            ApplyFitToPage(ws);
+                        }
+
+                        ws.ExportAsFixedFormat(0 /* xlTypePDF */, sheetPdfPath);
+                        generatedPdfs.Add(sheetPdfPath);
+                    }
+                }
+
+                return ConversionResult.Ok(inputPath, generatedPdfs.ToArray());
+            }
+            catch (Exception ex)
+            {
+                return ConversionResult.Fail(inputPath, $"Excel 轉檔失敗: {ex.Message}", ex.ToString());
+            }
+            finally
+            {
+                foreach (var ws in acquiredSheets)
+                {
+                    ReleaseComObjectSafe(ws);
+                }
+                ReleaseComObjectSafe(worksheetFunction);
+                ReleaseComObjectSafe(worksheets);
+                if (workbook != null)
+                {
+                    try { workbook.Close(SaveChanges: false); } catch { }
+                    ReleaseComObjectSafe(workbook);
+                }
+                ReleaseComObjectSafe(workbooks);
+                if (excelApp != null)
+                {
+                    try { excelApp.Quit(); } catch { }
+                    ReleaseComObjectSafe(excelApp);
+                }
+            }
+        }
+
+        private static void ApplyFitToPage(dynamic ws)
+        {
+            dynamic? pageSetup = null;
+            try
+            {
+                pageSetup = ws.PageSetup;
+                pageSetup.Zoom = false;
+                pageSetup.FitToPagesWide = 1;
+                pageSetup.FitToPagesTall = false;
+            }
+            catch { }
+            finally
+            {
+                ReleaseComObjectSafe(pageSetup);
+            }
+        }
+
         /// <summary>
-        /// 在專屬 STA 執行緒中執行 PowerPoint COM 轉檔
+        /// 在專屬 STA 執行緒中執行 PowerPoint COM 轉檔（保護使用者已開啟之簡報，不強制 Quit 共用實例）
         /// </summary>
         public async Task<ConversionResult> ConvertPowerPointAsync(string inputPath, string outputPath)
         {
@@ -380,58 +469,83 @@ namespace PaperSwitch.Services
             {
                 return await RunInStaThreadAsync(() =>
                 {
-                    dynamic? pptApp = null;
-                    dynamic? presentation = null;
-                    try
-                    {
-                        var pptType = Type.GetTypeFromProgID("PowerPoint.Application");
-                        if (pptType == null)
-                        {
-                            return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft PowerPoint，無法進行簡報轉檔。");
-                        }
-
-                        pptApp = Activator.CreateInstance(pptType);
-                        if (pptApp is null)
-                        {
-                            return ConversionResult.Fail(inputPath, "無法啟動 Microsoft PowerPoint，請確認 Office 安裝、授權及資訊安全政策。");
-                        }
-
-                        var targetDir = Path.GetDirectoryName(outputPath);
-                        if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
-                        {
-                            Directory.CreateDirectory(targetDir);
-                        }
-
-                        // 32 = ppSaveAsPDF, WithWindow: 0 = msoFalse
-                        presentation = pptApp.Presentations.Open(inputPath, WithWindow: 0);
-                        presentation.SaveAs(outputPath, 32);
-
-                        return ConversionResult.Ok(inputPath, outputPath);
-                    }
-                    catch (Exception ex)
-                    {
-                        return ConversionResult.Fail(inputPath, $"PowerPoint 轉檔失敗: {ex.Message}", ex.ToString());
-                    }
-                    finally
-                    {
-                        if (presentation != null)
-                        {
-                            try { presentation.Close(); } catch { }
-                            try { Marshal.FinalReleaseComObject(presentation); } catch { }
-                        }
-                        if (pptApp != null)
-                        {
-                            try { pptApp.Quit(); } catch { }
-                            try { Marshal.FinalReleaseComObject(pptApp); } catch { }
-                        }
-                        GC.Collect();
-                        GC.WaitForPendingFinalizers();
-                    }
+                    var result = ConvertPowerPointCore(inputPath, outputPath);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    return result;
                 });
             }
             finally
             {
                 _comLock.Release();
+            }
+        }
+
+        private static ConversionResult ConvertPowerPointCore(string inputPath, string outputPath)
+        {
+            bool hadExistingPowerPoint = HasRunningProcess("POWERPNT");
+            dynamic? pptApp = null;
+            dynamic? presentations = null;
+            dynamic? presentation = null;
+            int initialPresentationCount = 0;
+
+            try
+            {
+                var pptType = Type.GetTypeFromProgID("PowerPoint.Application");
+                if (pptType == null)
+                {
+                    return ConversionResult.Fail(inputPath, "本機未安裝相容的 Microsoft PowerPoint，無法進行簡報轉檔。");
+                }
+
+                pptApp = Activator.CreateInstance(pptType);
+                if (pptApp is null)
+                {
+                    return ConversionResult.Fail(inputPath, "無法啟動 Microsoft PowerPoint，請確認 Office 安裝、授權及資訊安全政策。");
+                }
+
+                presentations = pptApp.Presentations;
+                try { initialPresentationCount = presentations.Count; } catch { initialPresentationCount = 0; }
+
+                var targetDir = Path.GetDirectoryName(outputPath);
+                if (!string.IsNullOrEmpty(targetDir) && !Directory.Exists(targetDir))
+                {
+                    Directory.CreateDirectory(targetDir);
+                }
+
+                // 32 = ppSaveAsPDF, ReadOnly: -1 = msoTrue, Untitled: 0 = msoFalse, WithWindow: 0 = msoFalse
+                presentation = presentations.Open(inputPath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
+                presentation.SaveAs(outputPath, 32);
+
+                return ConversionResult.Ok(inputPath, outputPath);
+            }
+            catch (Exception ex)
+            {
+                return ConversionResult.Fail(inputPath, $"PowerPoint 轉檔失敗: {ex.Message}", ex.ToString());
+            }
+            finally
+            {
+                if (presentation != null)
+                {
+                    try { presentation.Close(); } catch { }
+                    ReleaseComObjectSafe(presentation);
+                }
+
+                bool shouldQuit = false;
+                if (!hadExistingPowerPoint && initialPresentationCount == 0 && presentations is not null)
+                {
+                    try { shouldQuit = (int)presentations!.Count == 0; } catch { shouldQuit = false; }
+                }
+
+                ReleaseComObjectSafe(presentations);
+
+                if (pptApp != null)
+                {
+                    if (shouldQuit)
+                    {
+                        try { pptApp.Quit(); } catch { }
+                    }
+                    ReleaseComObjectSafe(pptApp);
+                }
             }
         }
     }

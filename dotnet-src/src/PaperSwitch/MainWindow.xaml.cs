@@ -86,8 +86,9 @@ namespace PaperSwitch
         {
             if (ViewModel.IsBusy) return;
 
-            // 當焦點位於文字輸入框或其子元素時，完全放行文字編輯操作，絕不攔截畫布快捷鍵。
-            if (Keyboard.FocusedElement is TextBoxBase or PasswordBox || IsInsideTextBox(e.OriginalSource as DependencyObject))
+            // 當焦點位於文字輸入框、下拉選單或滑桿時，完全放行原生控制項鍵盤操作，絕不攔截畫布快捷鍵。
+            if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox or ComboBoxItem or Slider ||
+                IsInsideInteractiveInput(e.OriginalSource as DependencyObject))
             {
                 return;
             }
@@ -283,6 +284,13 @@ namespace PaperSwitch
 
         private void Window_DragOver(object sender, DragEventArgs e)
         {
+            if (ViewModel.IsBusy)
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effects = DragDropEffects.Copy;
@@ -931,11 +939,11 @@ namespace PaperSwitch
             e.Handled = true;
         }
 
-        private static bool IsInsideTextBox(DependencyObject? source)
+        private static bool IsInsideInteractiveInput(DependencyObject? source)
         {
             while (source != null)
             {
-                if (source is TextBoxBase or PasswordBox)
+                if (source is TextBoxBase or PasswordBox or ComboBox or ComboBoxItem or Slider)
                 {
                     return true;
                 }
@@ -997,6 +1005,7 @@ namespace PaperSwitch
 
         private async void SelectFiles_Click(object sender, RoutedEventArgs e)
         {
+            if (ViewModel.IsBusy) return;
             var dialog = new OpenFileDialog
             {
                 Multiselect = true,
@@ -1012,16 +1021,15 @@ namespace PaperSwitch
 
         private void CardDelete_Click(object sender, RoutedEventArgs e)
         {
+            if (ViewModel.IsBusy)
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (sender is FrameworkElement { DataContext: PaperItem item })
             {
-                if (!item.IsSelected)
-                {
-                    foreach (var p in ViewModel.Pages) p.IsSelected = (p == item);
-                    item.IsSelected = true;
-                    ViewModel.SelectedPage = item;
-                    ViewModel.NotifySelectionChanged();
-                }
-                ViewModel.DeleteSelected();
+                ViewModel.DeletePage(item);
             }
             e.Handled = true;
         }

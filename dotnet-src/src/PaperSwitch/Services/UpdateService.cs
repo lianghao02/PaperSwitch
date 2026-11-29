@@ -359,29 +359,59 @@ namespace PaperSwitch.Services
             catch { }
         }
 
-        internal static string BuildUpdaterScript(int processId, string currentExe, string downloadedExe, string latestVersion)
+        internal static string BuildUpdaterScript(
+            int processId,
+            string currentExe,
+            string downloadedExe,
+            string latestVersion,
+            bool launchAfterUpdate = true)
         {
-            string escapedCurrentExe = currentExe.Replace("\"", "\"\"");
-            string escapedDownloadedExe = downloadedExe.Replace("\"", "\"\"");
-            string versionFile = Path.Combine(Path.GetDirectoryName(currentExe)!, "version.txt").Replace("\"", "\"\"");
+            string escapedCurrentExe = EscapeBatchValue(currentExe);
+            string escapedDownloadedExe = EscapeBatchValue(downloadedExe);
+            string versionFile = EscapeBatchValue(Path.Combine(Path.GetDirectoryName(currentExe)!, "version.txt"));
             string version = latestVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? latestVersion : $"v{latestVersion}";
+            string escapedVersion = EscapeBatchValue(version);
+            string launchLine = launchAfterUpdate ? $"start \"\" \"{escapedCurrentExe}\"\r\n" : string.Empty;
 
-            return $"@echo off\r\n" +
+            return "@echo off\r\n" +
+                   "chcp 65001 >nul\r\n" +
                    "setlocal\r\n" +
                    $"powershell.exe -NoProfile -Command \"Wait-Process -Id {processId} -ErrorAction SilentlyContinue\" >nul 2>nul\r\n" +
                    ":wait\r\n" +
                    $"tasklist /FI \"PID eq {processId}\" /FO LIST | findstr /R /C:\"PID:  *{processId}$\" >nul\r\n" +
                    "if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
-                   $"move /Y \"{escapedCurrentExe}\" \"{escapedCurrentExe}.bak\" >nul\r\n" +
-                   $"move /Y \"{escapedDownloadedExe}\" \"{escapedCurrentExe}\" >nul\r\n" +
-                   $"if not exist \"{escapedCurrentExe}\" (\r\n" +
-                   $"    if exist \"{escapedCurrentExe}.bak\" move /Y \"{escapedCurrentExe}.bak\" \"{escapedCurrentExe}\" >nul\r\n" +
-                   "    goto cleanup\r\n" +
-                   ")\r\n" +
+                   "set /a retries=0\r\n" +
+                   ":backup_old\r\n" +
+                   $"move /Y \"{escapedCurrentExe}\" \"{escapedCurrentExe}.bak\" >nul 2>nul\r\n" +
+                   "if not errorlevel 1 goto backup_ok\r\n" +
+                   "set /a retries+=1\r\n" +
+                   "if %retries% GEQ 5 goto cleanup\r\n" +
+                   "timeout /t 1 /nobreak >nul\r\n" +
+                   "goto backup_old\r\n" +
+                   ":backup_ok\r\n" +
+                   "set /a retries=0\r\n" +
+                   ":install_new\r\n" +
+                   $"move /Y \"{escapedDownloadedExe}\" \"{escapedCurrentExe}\" >nul 2>nul\r\n" +
+                   "if not errorlevel 1 goto install_ok\r\n" +
+                   "set /a retries+=1\r\n" +
+                   "if %retries% GEQ 5 goto rollback\r\n" +
+                   "timeout /t 1 /nobreak >nul\r\n" +
+                   "goto install_new\r\n" +
+                   ":install_ok\r\n" +
+                   $"if not exist \"{escapedCurrentExe}\" goto rollback\r\n" +
                    $"if exist \"{escapedCurrentExe}.bak\" del /F /Q \"{escapedCurrentExe}.bak\" >nul 2>nul\r\n" +
-                   $"> \"{versionFile}\" echo {version}\r\n" +
-                   $"start \"\" \"{escapedCurrentExe}\"\r\n" +
-                   $":cleanup\r\ndel \"%~f0\"\r\n";
+                   $"> \"{versionFile}\" echo {escapedVersion}\r\n" +
+                   launchLine +
+                   "goto cleanup\r\n" +
+                   ":rollback\r\n" +
+                   $"if exist \"{escapedCurrentExe}.bak\" move /Y \"{escapedCurrentExe}.bak\" \"{escapedCurrentExe}\" >nul 2>nul\r\n" +
+                   ":cleanup\r\n" +
+                   "del \"%~f0\" >nul 2>nul\r\n";
+        }
+
+        private static string EscapeBatchValue(string value)
+        {
+            return value.Replace("%", "%%").Replace("\"", "\"\"");
         }
     }
 

@@ -201,11 +201,31 @@ namespace PaperSwitch.Services
             return image;
         }
 
+        internal static (uint Width, uint Height) CalculateBoundedRenderSize(double pageWidth, double pageHeight, int maxLongEdge)
+        {
+            uint boundedMax = (uint)Math.Max(1, maxLongEdge);
+            if (pageWidth <= 0 || pageHeight <= 0 || double.IsNaN(pageWidth) || double.IsNaN(pageHeight))
+            {
+                return (boundedMax, boundedMax);
+            }
+
+            double longest = Math.Max(pageWidth, pageHeight);
+            double scale = boundedMax / longest;
+            uint destW = (uint)Math.Max(1, Math.Round(pageWidth * scale));
+            uint destH = (uint)Math.Max(1, Math.Round(pageHeight * scale));
+            return (destW, destH);
+        }
+
         private static async Task<ImageSource> RenderPageCoreAsync(PdfDocument pdfDoc, int pageIndex, int targetWidth)
         {
             using var page = pdfDoc.GetPage((uint)pageIndex);
             using var memStream = new InMemoryRandomAccessStream();
-            var options = new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, targetWidth) };
+            var (destWidth, destHeight) = CalculateBoundedRenderSize(page.Size.Width, page.Size.Height, targetWidth);
+            var options = new PdfPageRenderOptions
+            {
+                DestinationWidth = destWidth,
+                DestinationHeight = destHeight
+            };
             await page.RenderToStreamAsync(memStream, options);
             memStream.Seek(0);
             using var netStream = memStream.AsStreamForRead();

@@ -36,14 +36,14 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Background="{StaticResource BrushTerracottaLight}" CornerRadius="6" Padding="8,4" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding PageIndicator}" Style="{StaticResource TextMeta}" FontWeight="Bold" Foreground="{StaticResource BrushTerracotta}" />
+                    <Border Grid.Column="0" Background="{StaticResource BrushTerracottaLight}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="LightboxPageIndicatorText" Text="{Binding PageIndicator}" Style="{StaticResource TextMeta}" FontWeight="Bold" Foreground="{StaticResource BrushBorderDark}" />
                     </Border>
                     <TextBlock Grid.Column="1" Text="{Binding CurrentPage.SourceFileName}" Style="{StaticResource TextH3}" FontWeight="Medium"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </Grid>
 
-                <Button Grid.Column="1" Content="✕ 關閉" Style="{StaticResource BtnOutlineCraft}" Click="Close_Click" />
+                <Button Grid.Column="1" x:Name="LightboxCloseButton" Content="✕ 關閉" Style="{StaticResource BtnOutlineCraft}" Click="Close_Click" IsEnabled="{Binding CanInteract}" />
             </Grid>
         </Border>
 
@@ -108,6 +108,23 @@
             <Button Content="›" FontSize="32" FontWeight="Light" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0"
                     Width="48" Height="48" Style="{StaticResource BtnOutlineCraft}" Command="{Binding NextPageCommand}"
                     Visibility="{Binding HasNext, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTip="下一頁 (→)" />
+
+            <!-- 燈箱匯出忙碌遮罩 -->
+            <Border x:Name="LightboxExportingOverlay"
+                    Background="#BFEFE9DF"
+                    Visibility="{Binding IsExporting, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    IsHitTestVisible="True"
+                    Panel.ZIndex="20">
+                <Border Background="{StaticResource BrushCardBg}" CornerRadius="12" Padding="24,16"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        BorderBrush="{StaticResource BrushBorderDark}" BorderThickness="2"
+                        Effect="{StaticResource CardHoverShadow}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="⚙️" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="正在匯出目前頁面，請稍候…" Style="{StaticResource TextBody}" FontWeight="Bold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Border>
         </Grid>
 
         <!-- 底部控制列 -->

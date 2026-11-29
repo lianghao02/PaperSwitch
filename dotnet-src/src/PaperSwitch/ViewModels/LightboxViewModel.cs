@@ -48,6 +48,7 @@ namespace PaperSwitch.ViewModels
         public string PageIndicator => $"{CurrentIndex + 1} / {AllPages.Count}";
         public bool HasPrevious => CurrentIndex > 0;
         public bool HasNext => CurrentIndex < AllPages.Count - 1;
+        public bool CanInteract => !IsExporting;
         public bool CanExportCurrent => CurrentPage != null && !IsExporting && _callbacks.ExportPagesAsync != null;
 
         public LightboxViewModel(PaperItem initialPage, ObservableCollection<PaperItem> allPages, Action<PaperItem, int>? rotate = null)
@@ -78,9 +79,14 @@ namespace PaperSwitch.ViewModels
 
         private void NotifyExportCanExecuteChanged()
         {
+            OnPropertyChanged(nameof(CanInteract));
             OnPropertyChanged(nameof(CanExportCurrent));
             ExportCurrentPdfCommand.NotifyCanExecuteChanged();
             ExportCurrentPngCommand.NotifyCanExecuteChanged();
+            PreviousPageCommand.NotifyCanExecuteChanged();
+            NextPageCommand.NotifyCanExecuteChanged();
+            RotateClockwiseCommand.NotifyCanExecuteChanged();
+            RotateCounterClockwiseCommand.NotifyCanExecuteChanged();
         }
 
         private async Task LoadCurrentHighResAsync()
@@ -108,9 +114,10 @@ namespace PaperSwitch.ViewModels
             }
         }
 
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanInteract))]
         public async Task NextPage()
         {
+            if (IsExporting) return;
             if (HasNext)
             {
                 CurrentIndex++;
@@ -119,9 +126,10 @@ namespace PaperSwitch.ViewModels
             }
         }
 
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanInteract))]
         public async Task PreviousPage()
         {
+            if (IsExporting) return;
             if (HasPrevious)
             {
                 CurrentIndex--;
@@ -130,18 +138,18 @@ namespace PaperSwitch.ViewModels
             }
         }
 
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanInteract))]
         public void RotateClockwise()
         {
-            if (CurrentPage == null) return;
+            if (IsExporting || CurrentPage == null) return;
             if (_callbacks.RotatePage != null) _callbacks.RotatePage(CurrentPage, 90);
             else CurrentPage.RotateClockwise();
         }
 
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(CanInteract))]
         public void RotateCounterClockwise()
         {
-            if (CurrentPage == null) return;
+            if (IsExporting || CurrentPage == null) return;
             if (_callbacks.RotatePage != null) _callbacks.RotatePage(CurrentPage, -90);
             else CurrentPage.RotateCounterClockwise();
         }
