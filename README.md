@@ -1,4 +1,4 @@
-# 📑 PaperSwitch 紙張排版工坊 v4.8.1
+# 📑 PaperSwitch 紙張排版工坊 v4.9.0
 
 [![Release](https://img.shields.io/github/v/release/lianghao02/PaperSwitch?color=orange&label=Release)](https://github.com/lianghao02/PaperSwitch/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20.NET%208%20LTS-blue.svg)](https://dotnet.microsoft.com/)
@@ -9,11 +9,11 @@
 
 ---
 
-## v4.8.1 更新重點
+## v4.9.0 更新重點
 
-- 補齊「＋ 加入檔案」篩選清單（納入 `.xlsm`、`.xlsb`、`.csv`、`.rtf`、`.ppsx`、`.pps`、`.tif`、`.tiff`、`.ico`），並支援多頁 TIFF 逐頁展開為 PDF。
-- `GetVisualColumnCount()` 改為實測工作桌第一排卡片數＋精準 padding 備援，修正寬螢幕鍵盤 `↑`/`↓` 導航偏移。
-- 收合左側 `☰ 工具盒` 時完整隱藏側欄（釋放約 100px 寬度）並在綠標題帶顯示展開鈕，轉檔任務清單補上右側捲軸留白並校正 `README.md` 快捷鍵說明。
+- **零外部相依「縮小 PDF 容量」功能**：成果匯出區新增三段式強度切換——**輕度（保留文字）**（重壓內嵌大圖、保留向量文字並自動略過透明遮罩 `/SMask` 與掃描反相 `/Decode`）、**中度（掃描件推薦）**（150 DPI 轉圖，閱讀列印清晰）、**高度（體積最小）**（110 DPI 極輕封裝），全模式內建「絕不越壓越大」防呆保護，並於匯出完成對話框顯示體積變化。
+- **更新器與 Office COM 防護強化**：自動更新批次檔加入 `chcp 65001`、`%` 轉義、`move /Y` 五次重試與失敗回滾（杜絕中文路徑失敗或鎖檔假升級）；PowerPoint 改以唯讀開啟且不強制關閉使用者既有簡報；Excel 單分頁輸出防撞名並完整釋放 COM 物件。
+- **圖片轉檔、縮圖渲染與介面體驗打磨**：圖片轉 PDF 先編碼驗證再新增頁（避免空白頁／漏頁）；縮圖與燈箱渲染改採長邊上限避免長條型頁面爆記憶體；改善 960×720 雙選項成組換行對齊、燈箱高對比頁碼徽章、卡片垃圾桶只刪單頁、0 選取側欄停用提示、下拉選單／滑桿原生鍵盤放行及忙線／燈箱匯出遮罩保護。
 
 完整更新內容見 [CHANGELOG](CHANGELOG.md)。
 ## 專案概念與開發原因
@@ -30,7 +30,7 @@ PaperSwitch 將 PDF、Office 文件與圖片集中為可預覽、排序及匯出
 
 | 下載檔案類型 | 檔案名稱 | 適用對象與說明 |
 | :--- | :--- | :--- |
-| 🌟 **免安裝獨立單檔版<br>（官方推薦）** | **`PaperSwitch-v4.8.1-Standalone.exe`** | 內嵌完整 .NET 8 執行環境，可直接開啟工坊；Office 文件轉換仍需本機安裝 Microsoft Office。 |
+| 🌟 **免安裝獨立單檔版<br>（官方推薦）** | **`PaperSwitch-v4.9.0-Standalone.exe`** | 內嵌完整 .NET 8 執行環境，可直接開啟工坊；Office 文件轉換仍需本機安裝 Microsoft Office。 |
 | 🛡️ **SHA-256 校驗清單** | **`SHA256SUMS.txt`** | 提供發行成品 SHA-256 雜湊值供安全性核對。 |
 
 ### 💡 首次啟動與使用須知
@@ -210,7 +210,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\dotnet-src\scripts\run.ps1
 powershell -ExecutionPolicy Bypass -File .\dotnet-src\scripts\build.ps1
 
 # 編譯 Self-Contained 單一免安裝獨立版 (包含完整 .NET 8 執行階段)
-powershell -ExecutionPolicy Bypass -File .\dotnet-src\scripts\build.ps1 -SelfContained
+powershell -ExecutionPolicy Bypass -File .\dotnet-src\scripts\build.ps1 -SelfContained -SingleFile
 ```
 
 ### 3. 執行品質檢驗 (QA)
