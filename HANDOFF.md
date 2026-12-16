@@ -3,15 +3,15 @@
 ## 核心元資料 (Metadata)
 - **Repository**：lianghao02/PaperSwitch
 - **Branch**：main
-- **Commit SHA**：4e14759（基準標籤 v4.8.1；本輪 PDF 縮小容量功能尚未提交）
+- **Commit SHA**：`603e2ea`（`v4.9.0` 正式發布提交，涵蓋 `aa0154a` 縮小 PDF 容量與 `77d23e0` 更新器／COM／介面穩定修補）
 - **Skill Version**：v1.0.0
-- **Task Type**：IMPROVE
+- **Task Type**：RELEASE / HANDOFF
 - **Local Path Hint**：09_PaperSwitch
 
 ---
 
 ## 目前狀態
-已提交並推送至 `main`（已完成零外部相依之三段強度「縮小 PDF 容量」功能、不越壓越大保護、容量前後對比摘要與完整回歸驗證；133/133 測試全數通過、全方案 0 警告 0 錯誤）
+可交付（`v4.9.0` 已於 2026-11-29 正式發布並推送至 `origin/main`：包含零外部相依三段強度「縮小 PDF 容量」、自動更新器中文路徑與防毒鎖檔回滾、PowerPoint 唯讀保護與窄視窗雙選項排版；全方案 147/147 測試通過、0 警告 0 錯誤）。
 
 ## 本輪目標
 新增使用者可自選之「縮小 PDF 容量」功能，維持零外部套件／零防毒誤報風險與預設無損向量匯出原則：
@@ -24,8 +24,8 @@
 4. 於 `MainWindow.xaml` 底部「成果匯出」列加入 `☐ 縮小 PDF 容量` 與強度下拉選單＋白話旁註，勾選才展開不佔空間。
 
 ## 基準與已確認事實 (Baseline & Confirmed Facts)
-- 接手基準：Commit `4e14759`（`v4.8.1`），前期測試 127/127 通過、0 警告。
-- 本輪新增 6 項測試後，全方案 **133/133 通過、0 警告、0 錯誤**。
+- 接手基準：Commit `4e14759`（`v4.8.1`，127/127 通過）➜ `aa0154a`（縮小 PDF 容量，133/133 通過）➜ `77d23e0` + `603e2ea`（`v4.9.0` 正式發布，**147/147 通過、0 警告、0 錯誤**）。
+- 完整變更明細見 `CHANGELOG.md`（`v4.9.0` 節）。
 
 ## 已完成 (Completed)
 - `dotnet-src/src/PaperSwitch/Models/ExportOptions.cs`：新增 `PdfCompressionLevel`、`CompressPdf`、`CompressionLevel`、`CompressionLevelIndex` 與 `CompressionLevelHint`。
@@ -49,25 +49,24 @@
 ## 刻意未修改 (Do Not Do / Deliberately Omitted)
 - 預設關閉 `CompressPdf` 且不寫入偏好檔，確保平常一鍵匯出維持原本 100% 無損向量合成。
 - 未引入任何外部壓縮執行檔或 AGPL 套件（零防毒誤報與授權風險）。
-- 未升版（仍維持 v4.8.1，僅提交功能至 `main`）。
 
 ## 尚未完成 (Remaining Work)
-- **P1 (阻斷/必須)**：無。
-- **P2 (重要/當次)**：無；功能已通過測試並推送至遠端。
-- **P3 (改善建議/暫緩)**：無。
+- **🔴 阻斷（必須修）**：無。
+- **🟡 重要（當次修正）**：無。
+- **🟢 改善建議（暫緩）**：後續若在實體高 DPI（125%/150%）或多款 Office 實機環境回報異常，再行開案處理。
 
 ## 驗證結果 (Validation)
 ### 已執行測試與結果
-- `pwsh -NoProfile -File dotnet-src/scripts/qa.ps1`：133／133 通過（0 警告、0 錯誤）。
-- `pwsh -NoProfile -File dotnet-src/scripts/build.ps1`：成功建置標準 AppHost 版 `dist\publish\PaperSwitch.exe`（168 KB）。
-- `pwsh -NoProfile -File dotnet-src/scripts/run.ps1 -ValidateOnly`：正確指向 `D:\Development\GitHub\09_PaperSwitch\dist\publish\PaperSwitch.exe`。
-- 視覺快照覆核（`compress_options_open_v1.png`）：確認展開壓縮選項與白話旁註後底部匯出列對齊無截斷。
+- `dotnet-src/scripts/qa.ps1`（`v4.9.0` 發布驗收）：**147/147 通過**（0 警告、0 錯誤，涵蓋壓縮、中文／鎖檔更新器、長條縮圖、單頁刪除與 960×720 雙選項回歸測試）。
+- Windows PowerShell 5.1 與 PowerShell 7 `dotnet-src/scripts/test-launcher.ps1`：各 `8/8` 通過。
+- `dotnet-src/scripts/build.ps1 -SelfContained -SingleFile`：完成 `PaperSwitch-v4.9.0-Standalone.exe` 單檔建置與中文路徑啟動驗證。
 - `git diff --check`：通過（0 錯誤）。
 
 ## Git 狀態
-- 基準 Commit：`4e14759`（`v4.8.1`）；本輪 9 個異動／新增檔案已提交並推送至 `origin/main`（最新 Commit 以 `git rev-parse HEAD` 為準）。
-- Push：是。
-- Branch：main。
+- Commit：版本基線 `603e2ea`（`v4.9.0`；本輪治理文件修訂已提交並推送至 `origin/main`）
+- Push：是
+- Working Tree：Clean
+- Branch：main
 
 ## 下一步建議動作 (Next Recommended Action)
-目前功能已於 `main` 上線；若之後需要對外發布新版獨立單檔執行檔（例如 `v4.9.0`），再依 Release 流程升版打包即可。
+目前 `v4.9.0` 進入維護模式，僅於實際 Bug 或明確需求時重開開發。
